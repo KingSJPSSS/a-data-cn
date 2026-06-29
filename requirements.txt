@@ -1,0 +1,6 @@
+customtkinter>=5.2.0
+pandas>=2.0
+pyarrow>=14
+requests>=2.31
+tickflow>=0.1.22
+mootdx>=0.10

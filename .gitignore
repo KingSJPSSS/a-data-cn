@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+data/*
+!data/.gitkeep
+*.parquet
+.DS_Store
+
+# 已废弃 / 勿提交
+.streamlit/
+.agents/
+.cursor/
+skills-lock.json
