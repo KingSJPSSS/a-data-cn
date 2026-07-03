@@ -21,6 +21,11 @@ SOURCE_ZH = {
     "tickflow": "TickFlow",
     "baidu": "百度股市通",
     "mootdx": "通达信",
+    "tdx_vipdoc": "通达信本地",
+    "tdx_online": "通达信在线",
+    "tdx_vipdoc_1m派生": "通达信派生",
     "eastmoney": "东方财富",
     "a_stock": "备用行情",
+    "tencent": "腾讯备用",
+    "baostock": "BaoStock",
 }

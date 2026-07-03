@@ -12,11 +12,19 @@ from config.user_prefs import get_meta_dir
 from storage.paths import kline_period_root
 from storage.board import BOARDS, board_for_code, csv_path as board_csv_path, meta_path as board_meta_path
 from storage.board import parquet_path as board_parquet_path
-from storage.date_util import format_bar_date, normalize_date_series
+from storage.date_util import format_bar_date, normalize_date_series, normalize_minute_date_series
+from storage.kline_normalize import normalize_daily_df, normalize_minute_df
+from providers.minute_bars import ALL_MINUTE_PERIODS
+from storage.trade_status import apply_known_to_meta, preserve_meta_fields, trim_to_last_trade
 
 
-def merge_kline_frames(old: pd.DataFrame | None, new: pd.DataFrame) -> pd.DataFrame:
-    """合并新旧 K 线：按 date 排序，同日保留后者（新数据覆盖旧值）。"""
+def merge_kline_frames(
+    old: pd.DataFrame | None,
+    new: pd.DataFrame,
+    *,
+    minute: bool = False,
+) -> pd.DataFrame:
+    """合并新旧 K 线：按 date 排序，同键保留后者（新数据覆盖旧值）。"""
     if old is None or len(old) == 0:
         return new.copy()
     if new is None or len(new) == 0:
@@ -24,12 +32,18 @@ def merge_kline_frames(old: pd.DataFrame | None, new: pd.DataFrame) -> pd.DataFr
     out = pd.concat([old, new], ignore_index=True)
     if "date" in out.columns:
         out = out.copy()
-        out["date"] = normalize_date_series(out["date"])
-    return (
+        norm = normalize_minute_date_series if minute else normalize_date_series
+        out["date"] = norm(out["date"])
+    out = (
         out.sort_values("date")
         .drop_duplicates(subset=["date"], keep="last")
         .reset_index(drop=True)
     )
+    if "date" in out.columns:
+        out = out[out["date"].notna() & (out["date"].astype(str).str.strip() != "")].reset_index(
+            drop=True
+        )
+    return out
 
 
 class KlineStore:
@@ -106,17 +120,29 @@ class KlineStore:
     ) -> Path:
         p = self.path_parquet(code)
         p.parent.mkdir(parents=True, exist_ok=True)
+        minute = self.period in ALL_MINUTE_PERIODS
         if merge:
             existing = self.load(code)
-            df = merge_kline_frames(existing, df)
+            df = merge_kline_frames(existing, df, minute=minute)
         else:
             df = df.copy()
             if "date" in df.columns:
-                df["date"] = normalize_date_series(df["date"])
+                norm = normalize_minute_date_series if minute else normalize_date_series
+                df["date"] = norm(df["date"])
             df = df.sort_values("date").drop_duplicates(subset=["date"], keep="last")
+        df = trim_to_last_trade(code, df)
+        if self.period == "1d":
+            normalized = normalize_daily_df(df, source)
+            if normalized is not None:
+                df = normalized
+        elif self.period in ALL_MINUTE_PERIODS:
+            normalized = normalize_minute_df(df, source)
+            if normalized is not None:
+                df = normalized
         if "date" in df.columns:
             df = df.copy()
-            df["date"] = normalize_date_series(df["date"])
+            norm = normalize_minute_date_series if minute else normalize_date_series
+            df["date"] = norm(df["date"])
         df.to_parquet(p, index=False)
 
         csv_p: Path | None = None
@@ -124,6 +150,13 @@ class KlineStore:
             csv_p = self.write_csv(code, df)
 
         board = self._board(code)
+        mp = self.meta_path(code)
+        old_meta: dict | None = None
+        if mp.exists():
+            try:
+                old_meta = json.loads(mp.read_text(encoding="utf-8"))
+            except Exception:
+                old_meta = None
         meta = {
             "code": code,
             "board": board,
@@ -138,7 +171,8 @@ class KlineStore:
             "file_path": str(p.resolve()),
             "csv_path": str(csv_p.resolve()) if csv_p else None,
         }
-        mp = self.meta_path(code)
+        meta = preserve_meta_fields(old_meta, meta)
+        meta = apply_known_to_meta(code, meta)
         mp.parent.mkdir(parents=True, exist_ok=True)
         mp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
         # 删除旧平铺 meta

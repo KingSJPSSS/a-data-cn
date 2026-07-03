@@ -2,8 +2,13 @@
 
 [中文 README](README.md) | English summary below
 
-**A_data** is a desktop workbench for China A-share market data: multi-provider fallback chain, local Parquet/CSV storage, and a CustomTkinter GUI (download / inventory / settings).
+**A_data v2** is a desktop workbench for China A-share K-line data:
 
-- Daily K-line: TickFlow (free) → Baidu → mootdx → East Money
-- Minute bars: local Tongdaxin vipdoc → mootdx → derived higher periods
-- See [README.md](README.md) for setup (Chinese).
+- **Primary source**: Tongdaxin (TDX) local vipdoc + online protocol
+- **Fallback**: baostock, TickFlow, Baidu, mootdx, Tencent (when TDX fails)
+- **Storage**: Parquet + CSV under a path you configure
+- **GUI**: CustomTkinter — smart full download, update, K-line inventory
+
+Copy `data/user_prefs.json.example` to `data/user_prefs.json` and set `tdxdir` + `data_dir` before first run.
+
+See [README.md](README.md) for setup (Chinese).

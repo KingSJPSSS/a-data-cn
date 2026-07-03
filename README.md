@@ -1,6 +1,6 @@
-# A_data — A股数据工作台
+# A股数据台 v2
 
-独立项目：多源 Provider 降级链 → 本地 Parquet/CSV → **CustomTkinter 桌面 GUI**（下载 / 数据库 / 设置）。
+通达信 vipdoc 为唯一数据标准。K 线落盘目录在 `data/user_prefs.json` 中配置（可参考 `data/user_prefs.json.example`）。
 
 ## 快速开始
 
@@ -10,7 +10,8 @@ cd a-data-cn
 python -m venv .venv
 .venv\Scripts\activate   # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env     # 可选：配置通达信本地数据目录
+cp data/user_prefs.json.example data/user_prefs.json
+# 编辑 user_prefs.json：填入通达信目录与 K 线保存路径
 ```
 
 双击 **`启动.bat`**，或：
@@ -19,46 +20,40 @@ cp .env.example .env     # 可选：配置通达信本地数据目录
 python -m gui
 ```
 
-## 功能概览
+## 日常用法
 
-| 模块 | 说明 |
-|------|------|
-| **下载** | 指定代码 / 全市场全量；日 K 与分钟；时间范围可选 |
-| **数据库** | 库存表、搜索、排序、强制下载；内存缓存，切换页签不重复扫盘 |
-| **设置** | 数据源开关与连通性检测、数据库保存路径 |
+1. 通达信 → 盘后数据下载 → **沪深京日线 + 1 分钟**
+2. 本工具 → **全量下载**（智能跳过已最新）或 **更新**
 
-## 数据源（日 K 降级链）
-
-TickFlow 免费 → 百度股市通 → mootdx → 东财（可在设置页开关）。
-
-分钟线：本地 vipdoc → mootdx 在线 → 1 分钟合成更高周期。
-
-扩展数据源（研报、龙虎榜、新闻等）见 `providers/sources_catalog.py` 中「技能库参考」条目，尚未接入下载。
+- 后台用通达信在线协议补数据（无需打开通达信界面）
+- 读 vipdoc 落 Parquet，失败时走备用源
+- 自动体检 → `data/logs/quality_latest.txt`
 
 ## 目录结构
 
 ```
 A_data/
-├── 启动.bat
-├── config/           settings.py, user_prefs.py
-├── providers/        各数据源 + chain + sources_catalog
-├── storage/          kline_store, meta_cache, inventory
-├── jobs/             download_service.py（GUI/CLI 共用）
-├── gui/              app.py, pages/, worker.py
-├── core/             library_stats（无 UI 依赖）
-├── scripts/          一次性维护脚本
-├── docs/             provider_matrix.md
-├── data/             本地数据（gitignore）
-└── HANDOVER.md       交接与实测结论
+├── 启动.bat / launcher.ps1
+├── config/           设置与用户偏好
+├── core/             代码规范、合并逻辑
+├── pipeline/         全量/更新/落盘任务
+├── sources/          通达信读取、备用源、在线同步
+├── storage/          Parquet、meta、库存展示
+├── validate/         质量门禁、退市探测
+├── gui/              桌面界面
+├── providers/        名称查询等兼容层
+└── docs/             方案与数据源说明
 ```
 
 ## 配置
 
-- 复权：`forward_additive`（与东财展示一致）
-- 通达信：`config/settings.py` 中 `TDXDIR` 或环境变量
-- 用户偏好：`data/user_prefs.json`（数据目录、源开关）
+| 方式 | 说明 |
+|------|------|
+| `data/user_prefs.json` | `data_dir` K 线根目录；`tdxdir` 通达信安装目录 |
+| `.env` | 可选：`TDXDIR=C:\new_tdx` |
+| 环境变量 | `TDXDIR` 覆盖通达信路径 |
 
-详见 `HANDOVER.md` 与 `docs/provider_matrix.md`。
+首次运行若不存在 `user_prefs.json`，会使用项目内 `data/` 作为默认数据目录。
 
 ## 许可证
 

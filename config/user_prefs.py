@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from config.settings import DATA_DIR as DEFAULT_DATA_DIR
@@ -12,8 +13,29 @@ _PROJECT_DATA = ROOT / "data"
 
 _DATA_DIR: Path | None = None
 
-DEFAULT_DAILY_ORDER = ["tickflow", "a_stock", "eastmoney"]
-DEFAULT_MINUTE_ORDER = ["tdx_vipdoc", "mootdx", "a_stock"]
+DEFAULT_DAILY_ORDER = ["tickflow", "mootdx", "eastmoney", "baidu"]
+# 默认纯在线 1m（mootdx），不读本地通达信 vipdoc
+DEFAULT_MINUTE_ORDER = ["mootdx"]
+
+
+def _migrate_daily_chain(chain: list[str] | None) -> list[str]:
+    """旧版 a_stock（百度+mootdx 捆绑）→ 分拆为 mootdx + baidu（末位）。"""
+    if not chain:
+        return list(DEFAULT_DAILY_ORDER)
+    out: list[str] = []
+    for s in chain:
+        if s == "a_stock":
+            if "mootdx" not in chain and "mootdx" not in out:
+                out.append("mootdx")
+            if "baidu" not in chain and "baidu" not in out:
+                out.append("baidu")
+            continue
+        if s not in out:
+            out.append(s)
+    if "baidu" in out:
+        out.remove("baidu")
+        out.append("baidu")
+    return out or list(DEFAULT_DAILY_ORDER)
 
 
 def prefs_path() -> Path:
@@ -44,17 +66,39 @@ def load_prefs() -> dict:
         raw = json.loads(_PREFS_FILE.read_text(encoding="utf-8"))
         base = _default_prefs()
         base.update({k: raw[k] for k in raw if k in base})
+        base["daily_chain"] = _migrate_daily_chain(base.get("daily_chain"))
+        base = _migrate_minute_prefs(base, raw)
         return base
     except Exception:
         return _default_prefs()
 
 
+def _migrate_minute_prefs(base: dict, raw: dict | None = None) -> dict:
+    """旧版 minute_chain 含 tdx_vipdoc → 默认改为纯在线。"""
+    if raw is not None and "minute_online_only" in raw:
+        return base
+    base["minute_online_only"] = True
+    chain = list(base.get("minute_chain") or DEFAULT_MINUTE_ORDER)
+    chain = [s for s in chain if s != "tdx_vipdoc"]
+    base["minute_chain"] = chain or list(DEFAULT_MINUTE_ORDER)
+    disabled = set(base.get("disabled_sources") or [])
+    if "tdx_vipdoc" not in disabled:
+        disabled.add("tdx_vipdoc")
+    base["disabled_sources"] = sorted(disabled)
+    return base
+
+
 def _default_prefs() -> dict:
     return {
         "data_dir": str(DEFAULT_DATA_DIR),
-        "daily_chain": list(DEFAULT_DAILY_ORDER),
-        "minute_chain": list(DEFAULT_MINUTE_ORDER),
+        "tdxdir": "",
+        "primary_source": "tdx_vipdoc",
+        "minute_online_only": False,
         "disabled_sources": [],
+        "fallback_daily": ["baostock", "tickflow", "baidu"],
+        "fallback_minute": ["tdx_online"],
+        "daily_chain": list(DEFAULT_DAILY_ORDER),
+        "minute_chain": ["tdx_vipdoc"],
     }
 
 
@@ -97,23 +141,41 @@ def init_from_disk() -> dict:
     """启动时加载偏好并同步 config.settings 路径。"""
     prefs = load_prefs()
     apply_data_dir(prefs["data_dir"])
+    tdx = prefs.get("tdxdir") or os.environ.get("TDXDIR")
+    if tdx:
+        os.environ["TDXDIR"] = str(tdx)
+        import config.settings as S
+
+        S.TDXDIR = str(tdx)
     return prefs
 
 
 def is_source_enabled(source_id: str, prefs: dict | None = None) -> bool:
     p = prefs or load_prefs()
-    return source_id not in set(p.get("disabled_sources") or [])
+    disabled = set(p.get("disabled_sources") or [])
+    if source_id == "baidu" and "a_stock" in disabled:
+        return False
+    return source_id not in disabled
 
 
 def enabled_daily_chain(prefs: dict | None = None) -> list[str]:
     p = prefs or load_prefs()
     disabled = set(p.get("disabled_sources") or [])
-    order = [s for s in p.get("daily_chain", DEFAULT_DAILY_ORDER) if s not in disabled]
+    order = _migrate_daily_chain(p.get("daily_chain"))
+    order = [s for s in order if s not in disabled]
     return order or list(DEFAULT_DAILY_ORDER)
+
+
+def minute_online_only(prefs: dict | None = None) -> bool:
+    """True = 1m 仅 mootdx 在线，不读本地通达信 vipdoc。"""
+    p = prefs or load_prefs()
+    return bool(p.get("minute_online_only", True))
 
 
 def minute_use_vipdoc(prefs: dict | None = None) -> bool:
     p = prefs or load_prefs()
+    if minute_online_only(p):
+        return False
     if not is_source_enabled("tdx_vipdoc", p):
         return False
     return "tdx_vipdoc" in (p.get("minute_chain") or DEFAULT_MINUTE_ORDER)

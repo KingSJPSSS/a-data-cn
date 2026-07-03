@@ -4,15 +4,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# 通达信安装目录（本地 vipdoc）；请设置环境变量 TDXDIR 或在 .env 中配置
+# 通达信安装目录（本地 vipdoc）；请设置环境变量 TDXDIR 或 data/user_prefs.json
 TDXDIR = os.environ.get("TDXDIR", "")
 DATA_DIR = ROOT / "data"
 META_DIR = DATA_DIR / "meta"
 LOG_DIR = DATA_DIR / "logs"
 CSV_SUBDIR = "csv"
 
-# 与东方财富/同花顺价格对齐：差值前复权
-ADJUST = "forward_additive"
+# 落盘统一口径：与通达信 vipdoc 一致
+ADJUST = "tdx_native"
 
 # TickFlow 免费服务
 TICKFLOW_FREE_BASE = "https://free-api.tickflow.org"
@@ -28,6 +28,7 @@ MINUTE_WORKERS = 4
 MINUTE_SUBMIT_INTERVAL = 0.06
 MOOTDX_MIN_INTERVAL = 0.14
 MOOTDX_FETCH_TIMEOUT = 90
+EASTMONEY_MIN_INTERVAL = 0.35
 
 # 下载 1 分钟时，从同一份 1m 数据派生 5/15/30/60 并分别落盘（Parquet + CSV）
 DERIVE_MINUTE_FROM_1M = True

@@ -1,0 +1,9 @@
+{
+  "data_dir": "./data/market",
+  "tdxdir": "C:\\new_tdx",
+  "primary_source": "tdx_vipdoc",
+  "minute_online_only": false,
+  "disabled_sources": [],
+  "fallback_daily": ["baostock", "tickflow", "baidu"],
+  "fallback_minute": ["tdx_online", "mootdx", "tencent"]
+}

@@ -5,6 +5,7 @@ venv/
 .env
 data/*
 !data/.gitkeep
+!data/user_prefs.json.example
 *.parquet
 .DS_Store
 
